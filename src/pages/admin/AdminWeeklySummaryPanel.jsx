@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { doc, getDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
 import { db } from '../../firebase.js';
 import { useLang } from '../../contexts/LangContext.jsx';
 import { useSettings, useScoring } from '../../contexts/SettingsContext.jsx';
@@ -9,10 +9,10 @@ import { useGames } from '../../hooks/useGames.js';
 import { useMidTournament } from '../../hooks/useMidTournament.js';
 import { useH2HCupDoc } from '../../hooks/useH2HCup.js';
 import { countsForStandings } from '@shared/games.js';
-import { MAX_WORDS, claudePrompt, computeFacts, factLine, weekOptions, wordCount, writeSummary } from '@shared/weeklySummary.js';
-import { dayKey, formatKeyDay } from '../../utils/dates.js';
+import { MAX_WORDS, claudePrompt, computeFacts, factLine, ledgerFromDetail, nightKeyOfMs, windowOptions, wordCount, writeSummary } from '@shared/weeklySummary.js';
+import { dayKey, formatDateTime } from '../../utils/dates.js';
 
-/** Admin -> "Weekly summary": the interesting things of a week, found in the data, and a short funny text about them (<= 150 words) to copy to the group. */
+/** Admin -> "Weekly summary": the interesting things of a week, found in the data, and a short funny text about them (up to 520 words) to copy to the group. */
 export default function AdminWeeklySummaryPanel() {
   const { t, lang } = useLang();
   const settings = useSettings();
@@ -24,18 +24,34 @@ export default function AdminWeeklySummaryPanel() {
   const { data: h2h } = useH2HCupDoc(); // the Head to Head competition (h2hTournament/cup)
   const tz = settings.timezone;
 
-  const weeks = useMemo(() => weekOptions(dayKey(new Date(), tz)), [tz]);
-  const [idx, setIdx] = useState(1); // the last completed week
+  const [nowMs] = useState(() => Date.now()); // the summary covers everything up to the moment it was asked for
+  const weeks = useMemo(() => windowOptions(nowMs), [nowMs]); // [from last Saturday 20:00 until now, the periods before it]
+  const [pick, setPick] = useState(null); // the chosen period (null = automatic: the current one when it already has finished games, otherwise the one that has just ended)
+  const [detail, setDetail] = useState(undefined); // pointsDetail of everybody (points of every finished game): the table at any moment, records. undefined = loading, null = could not be read
   const [seed, setSeed] = useState(0); // another version of the same facts
   const [picks, setPicks] = useState({}); // {gameId: {uid: pick} | null (not published)}
   const [loading, setLoading] = useState(false);
   const [text, setText] = useState('');
   const [edited, setEdited] = useState(false);
   const [copied, setCopied] = useState('');
+  const finishedIn = (x) => games.filter((g) => countsForStandings(g, settings.countedRounds) && g.status === 'finished' && g.tipoff && g.tipoff.toMillis() >= x.loMs && g.tipoff.toMillis() < x.hiMs);
+  const idx = pick ?? (finishedIn(weeks[0]).length > 0 ? 0 : 1);
   const w = weeks[idx];
+  const wLo = dayKey(new Date(w.loMs), tz); // the days of the period (for the tournaments and the month)
+  const wHi = dayKey(new Date(w.hiMs - 1), tz);
 
-  const weekGames = useMemo(() => games.filter((g) => countsForStandings(g, settings.countedRounds) && g.status === 'finished' && g.tipoff
-    && dayKey(g.tipoff, tz) >= w.lo && dayKey(g.tipoff, tz) <= w.hi), [games, settings.countedRounds, tz, w]);
+  useEffect(() => { // one read when the tab opens (these numbers change only when a game ends)
+    let alive = true;
+    getDocs(collection(db, 'pointsDetail')).then((s) => { if (alive) setDetail(Object.fromEntries(s.docs.map((d) => [d.id, d.data().byGame || {}]))); }).catch(() => { if (alive) setDetail(null); });
+    return () => { alive = false; };
+  }, []);
+  const ledger = useMemo(() => {
+    if (!detail) return null; // without it the table is built from the daily points
+    const ms = Object.fromEntries(games.filter((g) => g.tipoff).map((g) => [g.id, g.tipoff.toMillis()]));
+    return ledgerFromDetail(detail, ms);
+  }, [detail, games]);
+
+  const weekGames = useMemo(() => finishedIn(w), [games, settings.countedRounds, w]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { // the published picks of the week's games (one read per game, kept while the tab is open)
     const missing = weekGames.filter((g) => picks[g.id] === undefined);
@@ -50,13 +66,14 @@ export default function AdminWeeklySummaryPanel() {
 
   const bracketGames = useMemo(() => games.filter((g) => g.tipoff && countsForStandings(g, settings.countedRounds)).map((g) => ({ dayKey: dayKey(g.tipoff, tz), status: g.status })), [games, settings.countedRounds, tz]);
   const unfinishedDays = useMemo(() => [...new Set(games.filter((g) => g.tipoff && countsForStandings(g, settings.countedRounds) && (g.status === 'scheduled' || g.status === 'live')
-    && dayKey(g.tipoff, tz) >= w.lo && dayKey(g.tipoff, tz) <= w.hi).map((g) => dayKey(g.tipoff, tz)))], [games, settings.countedRounds, tz, w]);
+    && g.tipoff.toMillis() >= w.loMs && g.tipoff.toMillis() < w.hiMs).map((g) => nightKeyOfMs(g.tipoff.toMillis())))], [games, settings.countedRounds, w]); // the nights that still have a game: no star for them
   const teamName = (abbr) => teams[abbr]?.[lang === 'he' ? 'shortHe' : 'shortEn'] || abbr;
   const monthName = (key) => new Intl.DateTimeFormat(lang === 'he' ? 'he-IL' : 'en-GB', { month: 'long', timeZone: 'UTC' }).format(new Date(`${key}-15T12:00:00Z`));
-  const facts = useMemo(() => (loading ? [] : computeFacts({
-    rows: baseRows, scoring, weekLo: w.lo, weekHi: w.hi, picksByGame: picks, teamName, mid: mid ?? null, h2h: h2h ?? null, bracketGames, unfinishedDays,
+  const busy = loading || detail === undefined;
+  const facts = useMemo(() => (busy ? [] : computeFacts({
+    rows: baseRows, scoring, weekLo: wLo, weekHi: wHi, loMs: w.loMs, hiMs: w.hiMs, ledger, picksByGame: picks, teamName, mid: mid ?? null, h2h: h2h ?? null, bracketGames, unfinishedDays,
     games: weekGames.map((g) => ({ id: g.id, round: g.round, status: g.status, t1: g.t1, t2: g.t2, s1: g.s1, s2: g.s2, tipoffMs: g.tipoff.toMillis() })),
-  })), [loading, baseRows, scoring, w, picks, weekGames, teams, lang, mid, h2h, bracketGames, unfinishedDays]); // eslint-disable-line react-hooks/exhaustive-deps
+  })), [busy, baseRows, scoring, w, picks, weekGames, teams, lang, mid, h2h, bracketGames, unfinishedDays, ledger]); // eslint-disable-line react-hooks/exhaustive-deps
   const summary = useMemo(() => writeSummary(facts, { seed, monthName }), [facts, seed, lang]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (!edited) setText(summary.paragraphs.join('\n\n')); }, [summary, edited]);
@@ -65,7 +82,7 @@ export default function AdminWeeklySummaryPanel() {
     try { await navigator.clipboard.writeText(value); setCopied(what); setTimeout(() => setCopied(''), 2000); } catch { setCopied(''); }
   };
   const words = wordCount(text);
-  const label = (x) => `${formatKeyDay(x.lo, lang)} – ${formatKeyDay(x.hi, lang)}${x.current ? ` (${t('ws.sofar')})` : ''}`;
+  const label = (x) => `${formatDateTime(x.loMs, lang, tz)} – ${x.current ? t('ws.sofar') : formatDateTime(x.hiMs, lang, tz)}`;
 
   return (
     <div className="card">
@@ -74,12 +91,12 @@ export default function AdminWeeklySummaryPanel() {
 
       <div className="row-gap">
         <label className="muted small" htmlFor="ws-week">{t('ws.week')}</label>
-        <select id="ws-week" className="input" value={idx} onChange={(e) => { setIdx(Number(e.target.value)); setSeed(0); setEdited(false); }}>
-          {weeks.map((x, i) => <option key={x.lo} value={i}>{label(x)}</option>)}
+        <select id="ws-week" className="input" value={idx} onChange={(e) => { setPick(Number(e.target.value)); setSeed(0); setEdited(false); }}>
+          {weeks.map((x, i) => <option key={x.loMs} value={i}>{label(x)}</option>)}
         </select>
       </div>
 
-      {loading ? <p className="muted">{t('common.loading')}</p> : (
+      {busy ? <p className="muted">{t('common.loading')}</p> : (
         <>
           <textarea className="input ws-text" dir="auto" rows={15} value={text} onChange={(e) => { setText(e.target.value); setEdited(true); }} />
           <div className={`small ${words > MAX_WORDS ? 'error' : 'muted'}`}>{t('ws.words', { n: words, max: MAX_WORDS })}</div>
