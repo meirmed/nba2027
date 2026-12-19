@@ -65,6 +65,16 @@ export function ledgerFromDetail(detailByUid, msByGameId) {
   Object.entries(detailByUid || {}).forEach(([uid, byGame]) => Object.entries(byGame || {}).forEach(([gid, v]) => { const ms = msByGameId[gid]; if (ms && Number.isFinite(v?.pts)) out.push({ uid, ms, pts: v.pts }); }));
   return out;
 }
+/** The season's real (not dice) picks per player, oldest first: {uid: [{ms, w}]}, w = the winner was right. For streaks that started before the period. */
+export function streaksFromDetail(detailByUid, msByGameId) {
+  const out = {};
+  Object.entries(detailByUid || {}).forEach(([uid, byGame]) => {
+    const list = [];
+    Object.entries(byGame || {}).forEach(([gid, v]) => { const ms = msByGameId[gid]; if (ms && !v?.a) list.push({ ms, w: v?.w ? 1 : 0 }); });
+    out[uid] = list.sort((a, b) => a.ms - b.ms);
+  });
+  return out;
+}
 /** The same from points/{uid}.byDay when there is no per-game data: a day's points count at 20:00 of that day. */
 export function ledgerFromByDay(rows) {
   const out = [];
@@ -248,7 +258,7 @@ function recordFacts({ rows, led, lo, hi, open, bad }) {
  * unfinishedDays = day keys of the week that still have a game waiting / being played (no "star of the day" for them).
  * mid = midTournament/main, h2h = h2hTournament/cup (null = not set up: no facts about it), bracketGames = counted games [{dayKey, status}] (to know when a stage is over).
  */
-export function computeFacts({ rows, games, picksByGame, scoring, weekLo, weekHi, loMs = null, hiMs = null, ledger = null, maxDice = MAX_DICE_GAMES, teamName = (a) => a, mid = null, h2h = null, bracketGames = [], unfinishedDays = [] }) {
+export function computeFacts({ rows, games, picksByGame, scoring, weekLo, weekHi, loMs = null, hiMs = null, ledger = null, streaks = null, maxDice = MAX_DICE_GAMES, teamName = (a) => a, mid = null, h2h = null, bracketGames = [], unfinishedDays = [] }) {
   const facts = [];
   const lo = loMs ?? dayStartMs(weekLo); // the period: lo <= start of a game < hi (the screen passes Saturday 20:00 -> Saturday 20:00, or -> now)
   const hi = hiMs ?? dayStartMs(addDaysToKey(weekHi, 1));
@@ -355,9 +365,19 @@ export function computeFacts({ rows, games, picksByGame, scoring, weekLo, weekHi
   if (ghost && mvp && ghost.pts < mvp.pts) facts.push({ type: 'ghost', must: true, score: 35, name: ghost.name, pts: r2(ghost.pts) });
 
   const run = (seq, v) => { let m = 0; let c = 0; seq.forEach((x) => { c = x === v ? c + 1 : 0; m = Math.max(m, c); }); return m; };
-  const hot = people.map((p) => ({ ...p, n: run(p.seq, true) })).sort((a, b) => b.n - a.n || byName(a, b))[0];
+  // the longest run that is still alive in the period or ends in it: it may have started BEFORE the period (the whole run is counted). streaks = {uid: [{ms, w}]} real picks of the season.
+  const seasonRun = (uid, v) => {
+    let best = 0; let c = 0; let alive = false;
+    [...(streaks[uid] || [])].filter((e) => e.ms < hi).sort((a, b) => a.ms - b.ms).forEach((e) => {
+      if (!!e.w === v) { c += 1; if (e.ms >= lo) alive = true; if (alive) best = Math.max(best, c); } else { c = 0; alive = false; }
+    });
+    return best;
+  };
+  const runOf = (p, v) => (streaks ? seasonRun(p.uid, v) : run(p.seq, v));
+  const runners = streaks ? rows.filter((r) => !bad.has(r.uid)).map((r) => ({ uid: r.uid, name: r.name, seq: [] })) : people;
+  const hot = runners.map((p) => ({ ...p, n: runOf(p, true) })).sort((a, b) => b.n - a.n || byName(a, b))[0];
   if (hot && hot.n >= 3) facts.push({ type: 'hotStreak', must: true, score: 40 + hot.n * 6, name: hot.name, n: hot.n });
-  const cold = people.map((p) => ({ ...p, n: run(p.seq, false) })).sort((a, b) => b.n - a.n || byName(a, b))[0];
+  const cold = runners.map((p) => ({ ...p, n: runOf(p, false) })).sort((a, b) => b.n - a.n || byName(a, b))[0];
   if (cold && cold.n >= 3) facts.push({ type: 'coldStreak', must: true, score: 35 + cold.n * 5, name: cold.name, n: cold.n });
 
   const win = [...jokers].sort((a, b) => b.pts - a.pts)[0];

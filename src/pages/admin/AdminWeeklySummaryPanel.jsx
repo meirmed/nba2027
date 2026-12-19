@@ -9,7 +9,7 @@ import { useGames } from '../../hooks/useGames.js';
 import { useMidTournament } from '../../hooks/useMidTournament.js';
 import { useH2HCupDoc } from '../../hooks/useH2HCup.js';
 import { countsForStandings } from '@shared/games.js';
-import { MAX_WORDS, claudePrompt, computeFacts, factLine, ledgerFromDetail, nightKeyOfMs, windowOptions, wordCount, writeSummary } from '@shared/weeklySummary.js';
+import { MAX_WORDS, claudePrompt, computeFacts, factLine, ledgerFromDetail, nightKeyOfMs, streaksFromDetail, windowOptions, wordCount, writeSummary } from '@shared/weeklySummary.js';
 import { dayKey, formatDateTime } from '../../utils/dates.js';
 
 /** Admin -> "Weekly summary": the interesting things of a week, found in the data, and a short funny text about them (up to 520 words) to copy to the group. */
@@ -45,10 +45,10 @@ export default function AdminWeeklySummaryPanel() {
     getDocs(collection(db, 'pointsDetail')).then((s) => { if (alive) setDetail(Object.fromEntries(s.docs.map((d) => [d.id, d.data().byGame || {}]))); }).catch(() => { if (alive) setDetail(null); });
     return () => { alive = false; };
   }, []);
-  const ledger = useMemo(() => {
-    if (!detail) return null; // without it the table is built from the daily points
+  const { ledger, streaks } = useMemo(() => {
+    if (!detail) return { ledger: null, streaks: null }; // without it the table is built from the daily points and the streaks only from the period
     const ms = Object.fromEntries(games.filter((g) => g.tipoff).map((g) => [g.id, g.tipoff.toMillis()]));
-    return ledgerFromDetail(detail, ms);
+    return { ledger: ledgerFromDetail(detail, ms), streaks: streaksFromDetail(detail, ms) };
   }, [detail, games]);
 
   const weekGames = useMemo(() => finishedIn(w), [games, settings.countedRounds, w]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -71,9 +71,9 @@ export default function AdminWeeklySummaryPanel() {
   const monthName = (key) => new Intl.DateTimeFormat(lang === 'he' ? 'he-IL' : 'en-GB', { month: 'long', timeZone: 'UTC' }).format(new Date(`${key}-15T12:00:00Z`));
   const busy = loading || detail === undefined;
   const facts = useMemo(() => (busy ? [] : computeFacts({
-    rows: baseRows, scoring, weekLo: wLo, weekHi: wHi, loMs: w.loMs, hiMs: w.hiMs, ledger, picksByGame: picks, teamName, mid: mid ?? null, h2h: h2h ?? null, bracketGames, unfinishedDays,
+    rows: baseRows, scoring, weekLo: wLo, weekHi: wHi, loMs: w.loMs, hiMs: w.hiMs, ledger, streaks, picksByGame: picks, teamName, mid: mid ?? null, h2h: h2h ?? null, bracketGames, unfinishedDays,
     games: weekGames.map((g) => ({ id: g.id, round: g.round, status: g.status, t1: g.t1, t2: g.t2, s1: g.s1, s2: g.s2, tipoffMs: g.tipoff.toMillis() })),
-  })), [busy, baseRows, scoring, w, picks, weekGames, teams, lang, mid, h2h, bracketGames, unfinishedDays, ledger]); // eslint-disable-line react-hooks/exhaustive-deps
+  })), [busy, baseRows, scoring, w, picks, weekGames, teams, lang, mid, h2h, bracketGames, unfinishedDays, ledger, streaks]); // eslint-disable-line react-hooks/exhaustive-deps
   const summary = useMemo(() => writeSummary(facts, { seed, monthName }), [facts, seed, lang]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (!edited) setText(summary.paragraphs.join('\n\n')); }, [summary, edited]);

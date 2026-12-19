@@ -348,3 +348,6 @@ Confirm the **risk-bonus points** (placeholder 2) - decide the **World Cup H2H t
 - Text: MAX_WORDS 520, up to 16 facts, 4-5 paragraphs; with more than 8 facts each fact = the fact + ONE closing line.
 - `AdminWeeklySummaryPanel.jsx`: period selector (this period so far / last completed...), default = the current period when it already has finished games, else the one that just ended; reads `pointsDetail` once; open nights (a game still waiting/live) have no star.
 - Tests: 65 in weeklySummary.test.js (433 in all). App-only: nothing to deploy to Firebase.
+
+## Update 132 — Weekly summary: streaks count the WHOLE run (also the part before the period)
+`computeFacts({streaks})` + `streaksFromDetail(detail, msByGameId)` (real, non-dice picks of the season from pointsDetail: `a` = dice, `w` = winner right). A hit/miss streak counts when it is alive at some game of the period; its full length is told. Dice picks neither add nor break it. Without `streaks` the old in-period count is used (tests/fallback). App-only.

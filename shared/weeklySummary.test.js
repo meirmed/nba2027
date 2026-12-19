@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { H2H_COMP, MAX_WORDS, MID_COMP, claudePrompt, computeFacts, factLine, ledgerFromDetail, nightKeyOfMs, rankAt, rankAtMs, selectFacts, weekOptions, windowOptions, wordCount, writeSummary } from './weeklySummary.js';
+import { H2H_COMP, MAX_WORDS, MID_COMP, claudePrompt, computeFacts, factLine, ledgerFromDetail, nightKeyOfMs, streaksFromDetail, rankAt, rankAtMs, selectFacts, weekOptions, windowOptions, wordCount, writeSummary } from './weeklySummary.js';
 
 const row = (uid, byDay, extra = {}) => ({ uid, name: uid, byDay, bonus: 0, adjust: 0, ...extra });
 const LO = '2026-11-08'; // a Sunday
@@ -540,5 +540,16 @@ describe('the period: Saturday 20:00 -> Saturday 20:00 (or -> now), nights, play
     ];
     const f = computeFacts({ ...base, rows: [row('a', {}), row('b', {})], games: [], picksByGame: {}, ledger });
     expect(get(f, 'weekHigh')).toMatchObject({ name: 'a', pts: 90, prevPts: 60 });
+  });
+  it('a streak that started before the period is counted whole (the dice picks neither add nor break it)', () => {
+    const msOf = { e1: Z('2026-12-09T18:00:00Z'), e2: Z('2026-12-10T18:00:00Z'), e3: Z('2026-12-11T18:00:00Z'), ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`w${i}`, Z(`2026-12-1${3 + Math.floor(i / 2)}T${i % 2 ? 20 : 18}:00:00Z`)])) };
+    const detail = {
+      p1: { e1: { w: 1 }, e2: { w: 1 }, w0: { w: 1 }, w1: { w: 1 }, w2: { a: 1, w: 0 }, w3: { w: 1 }, w4: { w: 1 }, w5: { w: 1 }, w6: { w: 1 }, w7: { w: 1 } }, // 2 before + 7 real in the period (a dice miss in the middle does not break it) = 9
+      p2: { e1: { w: 1 }, e2: { w: 1 }, e3: { w: 1 }, w0: { w: 0 }, w1: { w: 0 }, w2: { w: 0 } }, // a run of 3 hits entirely BEFORE the period: not for this period; 3 misses in the period
+    };
+    const streaks = streaksFromDetail(detail, msOf);
+    const f = computeFacts({ ...base, rows: [row('p1', {}), row('p2', {})], games: [], picksByGame: {}, streaks });
+    expect(get(f, 'hotStreak')).toMatchObject({ name: 'p1', n: 9 });
+    expect(get(f, 'coldStreak')).toMatchObject({ name: 'p2', n: 3 });
   });
 });
