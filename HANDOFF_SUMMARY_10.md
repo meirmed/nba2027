@@ -364,3 +364,6 @@ Night = noon to noon Israel time (`nightKeyOfMs`), named after the evening it st
 
 ## Update 136 — Head to Head, "pairs for fun": with / without bonus
 `FunTab.jsx`: a switch "בלי בונוס | עם בונוס" (default without = game points with the joker, as before). `funPairResult(rowA, rowB, from, to, {bonus})` (shared/h2h.js): with bonus adds `bonus` (bonus-question points) + `adjust` (admin adjustments) = the main-table total; a pair with a window of days is always without them (they belong to no day; the row notes it). New i18n `h2h.fun.*`; test added (435). App-only.
+
+## Update 137 — pairs for fun, bonus switch fixed
+Update 136 hid the bonus for any pair with a `from` date; the live pair is "from 2026-10-20" (the season start), so nothing was added. `funPairResult(..., {bonus})` now adds the bonus-question points (`bonus` only, no admin adjustments) whenever the pair's window covers ALL days with points of the two players (no window, or from <= their first day and to empty / >= their last day); a window that cuts days still has no bonus. Texts: "נקודות המשחקים (כולל ג׳וקר) + נקודות שאלות הבונוס." Tests 436. App-only.

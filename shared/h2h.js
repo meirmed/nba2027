@@ -34,10 +34,12 @@ export function windowStats(byDay, from = null, to = null, { joker = false } = {
  * rowA / rowB: the points rows ({byDay}). -> {a, b, winner: 'a' | 'b' | null (a draw)}
  */
 export function funPairResult(rowA, rowB, from = null, to = null, { bonus = false } = {}) {
-  // "with bonus" = + the bonus-question points and the admin adjustments (together with the games it is the main-table total). They belong to no day, so a pair
-  // that has a window of days is always shown without them (bonusApplied false).
-  const bonusApplied = bonus && !from && !to;
-  const extra = (r) => (bonusApplied ? (r?.bonus ?? 0) + (r?.adjust ?? 0) : 0);
+  // "with bonus" = + the bonus-question points. They belong to no day, so they are added only when the pair's window covers ALL the days with points of the two players
+  // (no window, or a window that starts on/before their first day and ends on/after their last one - e.g. "from the first day of the season"); a window that cuts days is shown without them.
+  const days = [...Object.keys(rowA?.byDay || {}), ...Object.keys(rowB?.byDay || {})].sort();
+  const coversAll = days.length === 0 || ((!from || from <= days[0]) && (!to || to >= days[days.length - 1]));
+  const bonusApplied = bonus && coversAll;
+  const extra = (r) => (bonusApplied ? (r?.bonus ?? 0) : 0);
   const a = windowStats(rowA?.byDay, from, to, { joker: true }).pts + extra(rowA);
   const b = windowStats(rowB?.byDay, from, to, { joker: true }).pts + extra(rowB);
   return { a, b, winner: a === b ? null : a > b ? 'a' : 'b', ...(bonus ? { bonusApplied } : {}) };

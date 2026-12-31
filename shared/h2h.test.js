@@ -157,14 +157,21 @@ describe('the joker in Head to Head', () => {
     expect(funPairResult(undefined, undefined)).toEqual({ a: 0, b: 0, winner: null });
     expect(funPairResult(undefined, B)).toEqual({ a: 0, b: 30, winner: 'b' });
   });
-  it('with bonus: + the bonus-question points and the adjustments (the main-table total); without a window only; the default is without', () => {
-    const x = { byDay: { d: [10, 0, 0, 1, 5] }, bonus: 7, adjust: -2 };
-    const y = { byDay: { d: [12] }, bonus: 0, adjust: 0 };
+  it('with bonus: + the bonus-question points only (not the admin adjustments); the default is without', () => {
+    const x = { byDay: { '2026-10-20': [10, 0, 0, 1, 5] }, bonus: 7, adjust: -2 };
+    const y = { byDay: { '2026-10-21': [12] }, bonus: 0, adjust: 0 };
     expect(funPairResult(x, y)).toEqual({ a: 10, b: 12, winner: 'b' });
-    expect(funPairResult(x, y, null, null, { bonus: true })).toEqual({ a: 15, b: 12, winner: 'a', bonusApplied: true });
-    expect(funPairResult(x, y, null, null, { bonus: false })).toEqual({ a: 10, b: 12, winner: 'b', });
-    expect(funPairResult(x, y, 'd', null, { bonus: true })).toEqual({ a: 10, b: 12, winner: 'b', bonusApplied: false }); // a window of days: no bonus
+    expect(funPairResult(x, y, null, null, { bonus: true })).toEqual({ a: 17, b: 12, winner: 'a', bonusApplied: true });
+    expect(funPairResult(x, y, null, null, { bonus: false })).toEqual({ a: 10, b: 12, winner: 'b' });
     expect(funPairResult(undefined, y, null, null, { bonus: true })).toEqual({ a: 0, b: 12, winner: 'b', bonusApplied: true });
+  });
+  it('with bonus: a window that starts on/before the first day of the season ("from 2026-10-20", open end) still gets the bonus; a window that cuts days does not', () => {
+    const x = { byDay: { '2026-10-20': [10], '2026-11-05': [4] }, bonus: 7 };
+    const y = { byDay: { '2026-10-22': [12] }, bonus: 3 };
+    expect(funPairResult(x, y, '2026-10-20', null, { bonus: true })).toEqual({ a: 21, b: 15, winner: 'a', bonusApplied: true });
+    expect(funPairResult(x, y, '2026-10-01', '2026-12-31', { bonus: true })).toEqual({ a: 21, b: 15, winner: 'a', bonusApplied: true }); // covers every day with points
+    expect(funPairResult(x, y, '2026-10-21', null, { bonus: true })).toEqual({ a: 4, b: 12, winner: 'b', bonusApplied: false }); // starts after their first day
+    expect(funPairResult(x, y, null, '2026-11-01', { bonus: true })).toEqual({ a: 10, b: 12, winner: 'b', bonusApplied: false }); // ends before their last day
   });
   it('no bonus points: only the days of the games count', () => {
     expect(funPairResult({ byDay: {}, bonus: 100, total: 500 }, { byDay: { d: [1] } })).toEqual({ a: 0, b: 1, winner: 'b' });

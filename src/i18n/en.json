@@ -331,7 +331,7 @@
   "h2h.fun.noBonus": "Without bonus",
   "h2h.fun.withBonus": "With bonus",
   "h2h.fun.noBonusNote": "Game points only (with the joker doubling).",
-  "h2h.fun.withBonusNote": "Game points (with the joker) + bonus-question points and admin adjustments, like the main table.",
+  "h2h.fun.withBonusNote": "Game points (with the joker) + bonus-question points.",
   "h2h.fun.windowNoBonus": "date range: no bonus",
   "ah.tab.tournament": "Tournament",
   "ah.tab.fun": "Pairs for fun",

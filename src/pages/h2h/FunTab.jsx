@@ -5,7 +5,7 @@ import { useFunPairs, usePlayerStats } from '../../hooks/useH2H.js';
 
 /**
  * "Pairs for fun": the admin picks two players (optionally a day window); the page shows their game points, with the joker's doubling.
- * A switch shows the score WITHOUT the bonus-question points (the default) or WITH them (= the main-table total). A pair with a window of days has no bonus: it is shown the same in both views.
+ * A switch shows the score WITHOUT the bonus-question points (the default) or WITH them (= the main-table total). A pair whose window cuts days (the bonus belongs to no day) is shown the same in both views; a window from the first day of the season counts as the whole season.
  */
 export default function FunTab() {
   const { t } = useLang();
