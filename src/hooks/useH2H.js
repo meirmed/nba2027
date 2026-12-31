@@ -32,6 +32,6 @@ export function usePlayerStats() {
   }, [allRows, dayRows]);
   const nameOf = (uid) => byUid[uid]?.name || '…';
   const statsOf = (uid, from = null, to = null) => ({ ...windowStats(byUid[uid]?.byDay, from, to), total: byUid[uid]?.total ?? 0 });
-  const funResult = (p) => funPairResult(byUid[p.user1], byUid[p.user2], p.from || null, p.to || null); // a pair for fun: WITH the joker
+  const funResult = (p, opts) => funPairResult(byUid[p.user1], byUid[p.user2], p.from || null, p.to || null, opts); // a pair for fun: WITH the joker
   return { rows, byUid, nameOf, statsOf, funResult };
 }

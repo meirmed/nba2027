@@ -30,13 +30,17 @@ export function windowStats(byDay, from = null, to = null, { joker = false } = {
 
 /**
  * A "pair for fun" (an admin-made duel between two friends, optionally in a window of days): each player's game points in the window WITH the joker's doubling
- * (like the main table; no bonus points), live. The league, the knockout and the mid-season tournament do NOT count the joker (see windowStats).
+ * (like the main table), live; by default without the bonus-question points ({bonus:true} adds them, for a pair without a window of days). The league, the knockout and the mid-season tournament do NOT count the joker (see windowStats).
  * rowA / rowB: the points rows ({byDay}). -> {a, b, winner: 'a' | 'b' | null (a draw)}
  */
-export function funPairResult(rowA, rowB, from = null, to = null) {
-  const a = windowStats(rowA?.byDay, from, to, { joker: true }).pts;
-  const b = windowStats(rowB?.byDay, from, to, { joker: true }).pts;
-  return { a, b, winner: a === b ? null : a > b ? 'a' : 'b' };
+export function funPairResult(rowA, rowB, from = null, to = null, { bonus = false } = {}) {
+  // "with bonus" = + the bonus-question points and the admin adjustments (together with the games it is the main-table total). They belong to no day, so a pair
+  // that has a window of days is always shown without them (bonusApplied false).
+  const bonusApplied = bonus && !from && !to;
+  const extra = (r) => (bonusApplied ? (r?.bonus ?? 0) + (r?.adjust ?? 0) : 0);
+  const a = windowStats(rowA?.byDay, from, to, { joker: true }).pts + extra(rowA);
+  const b = windowStats(rowB?.byDay, from, to, { joker: true }).pts + extra(rowB);
+  return { a, b, winner: a === b ? null : a > b ? 'a' : 'b', ...(bonus ? { bonusApplied } : {}) };
 }
 
 /**

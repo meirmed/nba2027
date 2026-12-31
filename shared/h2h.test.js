@@ -157,6 +157,15 @@ describe('the joker in Head to Head', () => {
     expect(funPairResult(undefined, undefined)).toEqual({ a: 0, b: 0, winner: null });
     expect(funPairResult(undefined, B)).toEqual({ a: 0, b: 30, winner: 'b' });
   });
+  it('with bonus: + the bonus-question points and the adjustments (the main-table total); without a window only; the default is without', () => {
+    const x = { byDay: { d: [10, 0, 0, 1, 5] }, bonus: 7, adjust: -2 };
+    const y = { byDay: { d: [12] }, bonus: 0, adjust: 0 };
+    expect(funPairResult(x, y)).toEqual({ a: 10, b: 12, winner: 'b' });
+    expect(funPairResult(x, y, null, null, { bonus: true })).toEqual({ a: 15, b: 12, winner: 'a', bonusApplied: true });
+    expect(funPairResult(x, y, null, null, { bonus: false })).toEqual({ a: 10, b: 12, winner: 'b', });
+    expect(funPairResult(x, y, 'd', null, { bonus: true })).toEqual({ a: 10, b: 12, winner: 'b', bonusApplied: false }); // a window of days: no bonus
+    expect(funPairResult(undefined, y, null, null, { bonus: true })).toEqual({ a: 0, b: 12, winner: 'b', bonusApplied: true });
+  });
   it('no bonus points: only the days of the games count', () => {
     expect(funPairResult({ byDay: {}, bonus: 100, total: 500 }, { byDay: { d: [1] } })).toEqual({ a: 0, b: 1, winner: 'b' });
   });

@@ -351,3 +351,16 @@ Confirm the **risk-bonus points** (placeholder 2) - decide the **World Cup H2H t
 
 ## Update 132 — Weekly summary: streaks count the WHOLE run (also the part before the period)
 `computeFacts({streaks})` + `streaksFromDetail(detail, msByGameId)` (real, non-dice picks of the season from pointsDetail: `a` = dice, `w` = winner right). A hit/miss streak counts when it is alive at some game of the period; its full length is told. Dice picks neither add nor break it. Without `streaks` the old in-period count is used (tests/fallback). App-only.
+
+## Update 133 — Weekly summary: streak notes + "update to now"
+Streak facts carry `before` (hits before the period) and `dice` / `diceHits` (dice picks inside the run: skipped, they neither add nor break); `factLine` shows them in the facts list ("מהם N לפני תחילת התקופה", "N משחקי קוביה בתוך הרצף לא נספרו"). `streaksFromDetail` keeps dice entries (a:1). Admin panel: "עדכן עד עכשיו" button (new `nowMs`, re-reads pointsDetail). Verified on the 29.11 backup: the streak path matches a direct computation. App-only.
+
+## Update 134 — `scripts/risk-audit.mjs` (read-only courage-bonus audit)
+Per finished game: real picks, real hits on the winner, %, whether the bonus applies (<= `risk.maxPickPct`, 10), compared with the stored `pointsDetail.byGame[g].r`. Sections: stored-vs-expected differences, recent bonuses, borderline games (no bonus but within `--near` points), and a full table for `--game <id>` / `--date <YYYY-MM-DD>`. Sources: `--key` (live DB), `--backup <file>` (backup JSON from the admin panel), `--demo`. Backup of 29.11: 98 games, stored flags all match the rule; 2 hits need >= 20 real picks (2 of 20 = 10.0% gets it; 2 of 19 = 10.5% does not). Dec-21 MIN-PHX case (Arik Safran, Yair Kles, 2 real hits, no bonus): consistent with 19 real picks (23 players - 4 dice) = 10.5%; to be confirmed with the live data.
+
+## Update 135 — `scripts/night-report.mjs` (read-only: every player's points for one night)
+Night = noon to noon Israel time (`nightKeyOfMs`), named after the evening it starts; default = the last night with finished games, `--date YYYY-MM-DD` picks another. Reads games + pointsDetail (`--key` live DB, `--backup` file, `--demo`). Prints rank / player / points / games / winner hits / exact / joker points / dice games, notes games of the night that are not finished yet, and writes `exports/night_<date>.csv` (one column per game, marks (joker)/(dice)). Nothing in the site changes. (Update 134 = risk-audit.mjs, not installed by the owner at the time.)
+(Update 135 fix: Hebrew names are flipped on screen for the left-to-right Windows console; `--logical` turns it off; CSV unchanged.)
+
+## Update 136 — Head to Head, "pairs for fun": with / without bonus
+`FunTab.jsx`: a switch "בלי בונוס | עם בונוס" (default without = game points with the joker, as before). `funPairResult(rowA, rowB, from, to, {bonus})` (shared/h2h.js): with bonus adds `bonus` (bonus-question points) + `adjust` (admin adjustments) = the main-table total; a pair with a window of days is always without them (they belong to no day; the row notes it). New i18n `h2h.fun.*`; test added (435). App-only.
